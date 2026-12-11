@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bug Hunt: HTML & CSS</title>
+<style>
+:root{--ink:#1b2340;--bg:#eef3fb;--panel:#fff;--line:#c9d3e6;--acc:#0f8f7e;--acc-ink:#fff;--warn:#b86e00;--bad:#b3261e;--code:#f7f9fd;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--ink:#e6ebf7;--bg:#12172b;--panel:#1b2340;--line:#344068;--acc:#37c4ae;--acc-ink:#0b1020;--warn:#f2b84b;--bad:#ff8a80;--code:#141a30;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Trebuchet MS",Verdana,sans-serif;padding:16px}
+main{max-width:1000px;margin:0 auto}
+h1{font-size:2rem;margin:.2em 0}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:18px;margin:14px 0}
+button{font:inherit;font-weight:bold;border:2px solid var(--ink);background:var(--panel);color:var(--ink);padding:9px 16px;border-radius:8px;cursor:pointer}
+button.go{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+input{font:inherit;padding:9px;border:2px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);width:min(100%,300px)}
+textarea{width:100%;height:230px;font:14px/1.5 Consolas,"Courier New",monospace;background:var(--code);color:var(--ink);border:2px solid var(--line);border-radius:8px;padding:10px;resize:vertical;tab-size:2}
+iframe{width:100%;height:230px;border:2px solid var(--line);border-radius:8px;background:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+.bar{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-weight:bold}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.msg{min-height:1.5em;font-weight:bold}
+.ok{color:var(--acc)}.no{color:var(--bad)}.hint{color:var(--warn)}
+table{border-collapse:collapse;width:100%}
+td,th{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+tr.me td{font-weight:bold;color:var(--acc)}
+.speler{font-size:1.3rem;font-weight:bold;margin:0 0 4px;padding:6px 14px;background:var(--acc);color:var(--acc-ink);border-radius:8px;display:inline-block}
+.klein{font-size:.9rem;margin:4px 0}
+.hide{display:none}
+.big{font-size:3rem;font-weight:bold;margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>🐛 Bug Hunt</h1>
+<p id="speler" class="speler hide"></p>
+
+<section id="s0" class="card">
+  <p>Op de gamesite <b>Game Zone</b> zitten 10 bugs. Zoek de fout in de code en repareer hem. Je ziet direct wat je aanpassing doet.</p>
+  <p>Elke bug is maximaal 130 score waard, dus je kunt in totaal 1300 score halen. Sneller en met minder hints geeft meer score.</p>
+  <label for="naam">Jouw naam (voornaam + eerste letter achternaam)</label><br>
+  <input id="naam" maxlength="20" autocomplete="off">
+  <div class="row"><button class="go" id="start">Start de jacht</button><button id="toonlijst">Bekijk ranglijst</button></div>
+  <p class="msg no" id="m0"></p>
+  <div id="lb0"></div>
+</section>
+
+<section id="s1" class="card hide">
+  <div class="bar"><span id="voortgang"></span><span id="punten"></span></div>
+  <h2 id="titel"></h2>
+  <p id="symptoom"></p>
+  <p class="klein">Deze bug is maximaal <strong>130 score</strong> waard. Een hint kost 25 score, een fout antwoord 5. Overslaan levert niets op.</p>
+  <div class="grid">
+    <div><label for="code"><b>Code</b> (pas hem hier aan)</label><textarea id="code" spellcheck="false"></textarea></div>
+    <div><b>Voorbeeld</b><iframe id="voorbeeld" sandbox="allow-same-origin" title="Voorbeeld van de pagina"></iframe></div>
+  </div>
+  <div class="row">
+    <button class="go" id="check">Controleer</button>
+    <button id="hintknop"></button>
+    <button id="overslaan">Sla over (0 score)</button>
+    <button id="volgende" class="hide">Volgende bug</button>
+  </div>
+  <p class="msg" id="msg" aria-live="polite"></p>
+</section>
+
+<section id="s2" class="card hide">
+  <p>Je bent klaar! Jouw score:</p>
+  <p class="big" id="eind"></p>
+  <p id="rang"></p>
+  <div class="row"><button class="go" id="stuur">Stuur mijn score in</button></div>
+  <p class="msg" id="m2" aria-live="polite"></p>
+  <div id="lb2"></div>
+</section>
+</main>
+
+<script>
+const API="https://score-controller.vercel.app/api/submit-score";
+const kl=(el)=>getComputedStyle(el);
+const T=[
+{t:"Alles is dik gedrukt",s:"Alleen ‘score: 100’ moet dik zijn. De zin eronder is ook dik.",
+ c:`<p>Jouw <strong>score: 100</p>\n<p>Deze zin hoort niet dik te zijn.</p>`,
+ h:["Kijk naar de tags rond ‘score: 100’.","De <strong> wordt nergens gesloten. Zet </strong> achter ‘score: 100’."],
+ k:d=>+kl(d.querySelectorAll("p")[1]).fontWeight<600},
+{t:"De kop is niet rood",s:"De kop moet rood zijn, maar hij is zwart.",
+ c:`<style>\nh1 { colour: red; }\n</style>\n<h1>Game Zone</h1>`,
+ h:["De fout zit in de CSS, in de regel met ‘red’.","Kijk goed naar de spelling van de property."],
+ k:d=>kl(d.querySelector("h1")).color==="rgb(255, 0, 0)"},
+{t:"Een knop zonder kleur",s:"De knop moet groen zijn met witte tekst. Nu is hij grijs.",
+ c:`<style>\n.knop {\n  background: green\n  color: white;\n}\n</style>\n<button class="knop">Start</button>`,
+ h:["Kijk naar het einde van de regels in .knop.","Na elke property hoort een ; te staan."],
+ k:d=>{const s=kl(d.querySelector("button"));return s.backgroundColor==="rgb(0, 128, 0)"&&s.color==="rgb(255, 255, 255)"}},
+{t:"Het plaatje ontbreekt",s:"Er hoort een oranje bolletje te staan. Je ziet alleen de tekst ‘oranje bolletje’.",
+ c:`<img scr="bullet.gif" alt="oranje bolletje">`,
+ h:["Kijk naar het eerste attribuut na <img. Daar staat de naam van het plaatje.","Dat attribuut heet ‘scr’, maar moet ‘src’ heten (source = bron)."],
+ k:d=>d.querySelector("img").hasAttribute("src")},
+{t:"De knop mist zijn stijl",s:"De knop moet paars zijn met witte tekst. Hij ziet er standaard uit.",
+ c:`<style>\n.button { background: purple; color: white; padding: 8px 16px; }\n</style>\n<button class="knop">Koop nu</button>`,
+ h:["Vergelijk de naam van de class in de CSS met die in de HTML.","In de CSS staat .button, in de HTML staat class=\"knop\"."],
+ k:d=>kl(d.querySelector("button")).backgroundColor==="rgb(128, 0, 128)"},
+{t:"De link doet niets",s:"Je kunt op de link klikken, maar er gebeurt niets. Hij ziet er ook niet uit als een link.",
+ c:`<a hre="https://nos.nl">Lees het nieuws</a>`,
+ h:["Kijk naar het attribuut dat het adres bevat.","Een link heeft het attribuut href nodig."],
+ k:d=>{const a=d.querySelector("a");return a.hasAttribute("href")&&a.getAttribute("href").length>0}},
+{t:"De code wordt afgekeurd",s:"De zin ‘Nieuw!’ moet dik én schuin zijn. In het voorbeeld ziet het er goed uit, maar de HTML-code klopt niet. Maak de code goed.",
+ c:`<p><strong><em>Nieuw!</strong></em> Nieuwe levels beschikbaar.</p>`,
+ h:["Kijk naar de volgorde van de sluit-tags.","De tag die je als laatste opent, sluit je als eerste."],
+ k:(d,src)=>/<strong>\s*<em>[^]*<\/em>\s*<\/strong>|<em>\s*<strong>[^]*<\/strong>\s*<\/em>/i.test(src)},
+{t:"De titel blijft zwart",s:"De titel moet oranje zijn, maar hij is zwart.",
+ c:`<style>\ntitel { color: orange; }\n</style>\n<h2 class="titel">Level 1</h2>`,
+ h:["De regel in de CSS mist iets voor de naam.","Voor een class gebruik je een punt: .titel"],
+ k:d=>kl(d.querySelector("h2")).color==="rgb(255, 165, 0)"},
+{t:"De tekst is niet blauw",s:"De tekst moet blauw zijn, maar hij is zwart.",
+ c:`<style>\n// de kleur van de tekst\np { color: blue; }\n</style>\n<p>Hoi gamer!</p>`,
+ h:["Kijk naar de regel boven de regel met p.","Een opmerking in CSS schrijf je als /* opmerking */, niet met //."],
+ k:d=>kl(d.querySelector("p")).color==="rgb(0, 0, 255)"},
+{t:"Dubbele bug",s:"De tip moet groot (20px) zijn met een gele achtergrond. Er zitten twee fouten in.",
+ c:`<style>\n.tip {\n  font-size: 20;\n  backgrond: yellow;\n}\n</style>\n<p class="tip">Tip: sla je werk vaak op!</p>`,
+ h:["Je moet twee regels repareren.","Eén mist een eenheid, de ander heeft een typfout."],
+ k:d=>{const s=kl(d.querySelector("p"));return s.fontSize==="20px"&&s.backgroundColor==="rgb(255, 255, 0)"}}
+];
+const MAX=T.length*130;
+const $=id=>document.getElementById(id);
+let i=0,score=0,hints=0,fouten=0,t0=0,naam="",klaar=false,verstuurd=false;
+
+function render(cb){
+  const f=$("voorbeeld");
+  f.onload=()=>cb&&cb(f.contentDocument);
+  f.srcdoc='<style>body{font-family:sans-serif;margin:12px;color:#222}</style>'+$("code").value;
+}
+function toon(n){["s0","s1","s2"].forEach((s,j)=>$(s).classList.toggle("hide",j!==n))}
+function laad(){
+  const o=T[i];
+  hints=0;fouten=0;klaar=false;t0=Date.now();
+  $("voortgang").textContent=`Bug ${i+1} van ${T.length}`;
+  $("punten").textContent=`Score: ${score} (max. ${MAX})`;
+  $("titel").textContent=o.t;$("symptoom").textContent=o.s;
+  $("code").value=o.c;$("msg").textContent="";$("msg").className="msg";
+  $("check").disabled=false;$("overslaan").disabled=false;$("volgende").classList.add("hide");
+  $("hintknop").disabled=false;$("hintknop").textContent="Hint (−25 score)";
+  $("volgende").textContent=i===T.length-1?"Naar het eindscherm":"Volgende bug";
+  render();
+}
+function meld(tekst,kls){$("msg").textContent=tekst;$("msg").className="msg "+kls}
+$("start").onclick=()=>{
+  naam=$("naam").value.trim();
+  if(!naam){$("m0").textContent="Vul eerst je naam in.";return}
+  i=0;score=0;
+  $("speler").textContent="Speler: "+naam;$("speler").classList.remove("hide");
+  toon(1);laad();
+};
+$("overslaan").onclick=()=>{
+  if(klaar)return;
+  klaar=true;
+  meld("Oplossing: "+T[i].h[1]+" Je krijgt 0 score voor deze bug.","hint");
+  $("check").disabled=true;$("hintknop").disabled=true;$("overslaan").disabled=true;
+  $("volgende").classList.remove("hide");$("volgende").focus();
+};
+$("code").addEventListener("input",()=>{clearTimeout($("code")._t);$("code")._t=setTimeout(()=>render(),300)});
+$("hintknop").onclick=()=>{
+  if(klaar||hints>=2)return;
+  meld("Hint: "+T[i].h[hints],"hint");
+  hints++;
+  if(hints>=2){$("hintknop").disabled=true;$("hintknop").textContent="Geen hints meer"}
+};
+$("check").onclick=()=>{
+  if(klaar)return;
+  render(d=>{
+    let goed=false;
+    try{goed=!!T[i].k(d,$("code").value)}catch(e){}
+    if(goed){
+      const sec=Math.round((Date.now()-t0)/1000);
+      const basis=Math.max(25,100-25*hints-5*fouten);
+      const bonus=Math.max(0,30-Math.floor(sec/5));
+      score+=basis+bonus;klaar=true;
+      $("punten").textContent=`Score: ${score} (max. ${MAX})`;
+      meld(`Goed gevonden! +${basis+bonus} score (${basis} basis, ${bonus} snelheid)`,"ok");
+      $("check").disabled=true;$("hintknop").disabled=true;$("overslaan").disabled=true;
+      $("volgende").classList.remove("hide");$("volgende").focus();
+    }else{
+      fouten++;
+      meld("Nog niet. Kijk goed naar het voorbeeld. (−5 score)","no");
+    }
+  });
+};
+$("volgende").onclick=()=>{
+  if(i<T.length-1){i++;laad()}
+  else{
+    $("eind").textContent=score;
+    $("rang").textContent="Jouw rang: "+(score<400?"Beginner":score<800?"Speurder":score<1100?"Bug-jager":"Master Debugger");
+    $("stuur").disabled=false;$("m2").textContent="";$("lb2").innerHTML="";
+    toon(2);
+  }
+};
+async function lijst(el,eigenTs){
+  el.textContent="Ranglijst laden…";
+  try{
+    const r=await fetch(API);
+    if(!r.ok)throw new Error();
+    const data=(await r.json()).sort((a,b)=>b.score-a.score).slice(0,10);
+    const tb=document.createElement("table");
+    tb.innerHTML="<tr><th>#</th><th>Naam</th><th>Score</th></tr>";
+    data.forEach((e,n)=>{
+      const tr=document.createElement("tr");
+      if(e.timestamp===eigenTs)tr.className="me";
+      [n+1,e.name,e.score].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});
+      tb.appendChild(tr);
+    });
+    el.innerHTML="";
+    if(!data.length){el.textContent="Nog geen scores. Wees de eerste!";return}
+    const h=document.createElement("h3");h.textContent="Top 10";
+    el.append(h,tb);
+  }catch(e){el.textContent="De ranglijst kon niet geladen worden."}
+}
+$("toonlijst").onclick=()=>lijst($("lb0"));
+$("stuur").onclick=async()=>{
+  if(verstuurd)return;
+  $("stuur").disabled=true;$("m2").textContent="Bezig met insturen…";$("m2").className="msg";
+  try{
+    const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:naam,score:Math.min(score,10000)})});
+    const d=await r.json();
+    if(!r.ok||!d.success)throw new Error(d.error||"Onbekende fout");
+    verstuurd=true;
+    $("m2").textContent="Score ingestuurd!";$("m2").className="msg ok";
+    lijst($("lb2"),d.entry.timestamp);
+  }catch(e){
+    $("m2").textContent="Insturen mislukt: "+e.message+". Probeer het opnieuw.";
+    $("m2").className="msg no";$("stuur").disabled=false;
+  }
+};
+</script>
+</body>
+</html>
